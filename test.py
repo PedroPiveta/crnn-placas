@@ -56,7 +56,7 @@ def test_model():
     # 2. Load the Test Data
     prepare_manifests()
 
-    test_dataset = RodoSolALPRDataset(BASE_DIR, TEST_LABELS_FILE)
+    test_dataset = RodoSolALPRDataset(BASE_DIR, TEST_LABELS_PRE)
     # We can use a larger batch size for faster testing metrics calculation
     test_loader = DataLoader(test_dataset, batch_size=BATCH_SIZE, shuffle=False) 
     

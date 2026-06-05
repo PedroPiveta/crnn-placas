@@ -37,8 +37,8 @@ def main():
 
     prepare_manifests()
     
-    train_dataset = RodoSolALPRDataset(BASE_DIR, TRAIN_LABELS_FILE)
-    val_dataset = RodoSolALPRDataset(BASE_DIR, VAL_LABELS_FILE)
+    train_dataset = RodoSolALPRDataset(BASE_DIR, TRAIN_LABELS_PRE)
+    val_dataset = RodoSolALPRDataset(BASE_DIR, VAL_LABELS_PRE)
     
     train_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True)
     val_loader = DataLoader(val_dataset, batch_size=BATCH_SIZE, shuffle=False)
