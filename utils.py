@@ -97,49 +97,48 @@ class RodoSolALPRDataset(torch.utils.data.Dataset):
             for row in reader:
                 self.data.append((row["filename"], row["label"]))
 
+    def _resolve_image_path(self, filename):
+        if os.path.isabs(filename):
+            return filename
+
+        if os.path.exists(filename):
+            return filename
+
+        dataset_path = os.path.normpath(os.path.join(self.dataset_root, filename))
+        if os.path.exists(dataset_path):
+            return dataset_path
+
+        return filename
+
     def __len__(self):
         return len(self.data)
 
     def __getitem__(self, idx):
         filename, label_text = self.data[idx]
-
-        image_path = os.path.normpath(os.path.join(self.dataset_root, filename))
-        annotation_path = os.path.splitext(image_path)[0] + ".txt"
-
-        if not os.path.exists(image_path):
-            raise FileNotFoundError(f"Missing image file: {image_path}")
-        if not os.path.exists(annotation_path):
-            raise FileNotFoundError(f"Missing annotation file: {annotation_path}")
-
-        # Bug #2 corrigido: usa warpPerspective em vez de crop retangular simples.
-        # O crop antigo (min/max x,y) incluia areas fora da placa quando ela estava
-        # inclinada. Agora corrigimos a perspectiva para um retangulo frontal perfeito.
-        image_np = cv2.imread(image_path)
-        corners = _parse_plate_corners(annotation_path)
-        if corners is not None:
-            warped = _warp_plate(image_np, corners)
-            if warped is not None:
-                image_np = warped
-
-        # Converte para escala de cinza e redimensiona para o tamanho esperado pelo modelo
-        gray = cv2.cvtColor(image_np, cv2.COLOR_BGR2GRAY)
-        gray = cv2.resize(gray, (IMAGE_WIDTH, IMAGE_HEIGHT), interpolation=cv2.INTER_LINEAR)
+ 
+        # Carregamento rápido: imagem já está recortada e redimensionada
+        image_path = self._resolve_image_path(filename)
+        gray = cv2.imread(image_path, cv2.IMREAD_GRAYSCALE)
+        if gray is None:
+            raise FileNotFoundError(f"Missing image: {filename} (resolved to {image_path})")
+ 
         image_tensor = torch.from_numpy(gray.astype("float32") / 255.0).unsqueeze(0)
-
-        label_text = re.sub(r"[^A-Z0-9]", "", label_text.upper())
-        targets = encode_plate_text(label_text)
+ 
+        label_text    = re.sub(r"[^A-Z0-9]", "", label_text.upper())
+        targets       = encode_plate_text(label_text)
         target_length = len(targets)
-
+ 
         if target_length > MAX_LABEL_LENGTH:
             raise ValueError(f"Label '{label_text}' exceeds MAX_LABEL_LENGTH={MAX_LABEL_LENGTH}")
-
+ 
         while len(targets) < MAX_LABEL_LENGTH:
             targets.append(0)
-
-        targets_tensor = torch.tensor(targets, dtype=torch.long)
-        target_length_tensor = torch.tensor(target_length, dtype=torch.long)
-
-        return image_tensor, targets_tensor, target_length_tensor
+ 
+        return (
+            image_tensor,
+            torch.tensor(targets, dtype=torch.long),
+            torch.tensor(target_length, dtype=torch.long),
+        )
 
 
 # --- 2. THE CRNN MODEL ---

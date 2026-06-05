@@ -30,3 +30,8 @@ CTC_INPUT_LENGTH = IMAGE_WIDTH // 4
 SAVE_DEBUG_IMAGES = True  
 DEBUG_SAMPLES_PER_EPOCH = 3
 DEBUG_OUTPUT_DIR = "./debug_outputs"
+
+
+TRAIN_LABELS_PRE = TRAIN_LABELS_FILE.replace(".csv", "_pre.csv")
+VAL_LABELS_PRE   = VAL_LABELS_FILE.replace(".csv",   "_pre.csv")
+TEST_LABELS_PRE  = TEST_LABELS_FILE.replace(".csv",  "_pre.csv")
