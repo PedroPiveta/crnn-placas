@@ -3,7 +3,8 @@ import torch
 import matplotlib.pyplot as plt
 from torch.utils.data import DataLoader
 from config import *
-from utils import DiskCaptchaDataset, SimpleCRNN, decode_predictions
+from build_dataset import prepare_manifests
+from utils import RodoSolALPRDataset, SimpleCRNN, decode_predictions, decode_targets
 
 # --- METRIC: Levenshtein Edit Distance ---
 def edit_distance(pred_str, true_str):
@@ -53,7 +54,9 @@ def test_model():
     model.eval()
     
     # 2. Load the Test Data
-    test_dataset = DiskCaptchaDataset(TEST_DIR, os.path.join(BASE_DIR, "test_labels.csv"))
+    prepare_manifests()
+
+    test_dataset = RodoSolALPRDataset(BASE_DIR, TEST_LABELS_FILE)
     # We can use a larger batch size for faster testing metrics calculation
     test_loader = DataLoader(test_dataset, batch_size=BATCH_SIZE, shuffle=False) 
     
@@ -83,9 +86,8 @@ def test_model():
                 # Decode prediction
                 pred_str = decode_predictions(log_probs_batch[i])
                 
-                # Extract true string
                 true_len = target_lengths[i].item()
-                true_str = "".join([str(t.item() - 1) for t in targets[i][:true_len]])
+                true_str = decode_targets(targets[i].cpu(), true_len)
                 
                 batch_preds.append(pred_str)
                 batch_trues.append(true_str)

@@ -1,53 +1,66 @@
 import os
-import random
 import csv
-import numpy as np
-import torchvision
-from PIL import Image
+import re
+
 from config import *
 
-def create_split(split_name, split_dir, num_samples, base_mnist):
-    os.makedirs(split_dir, exist_ok=True)
-    csv_path = os.path.join(BASE_DIR, f"{split_name}_labels.csv")
-    
-    img_width = 28 * MAX_DIGITS
-    
-    with open(csv_path, mode='w', newline='') as file:
+def _read_plate_label(annotation_path):
+    with open(annotation_path, "r", encoding="utf-8") as annotation_file:
+        for line in annotation_file:
+            if line.startswith("plate:"):
+                plate_text = line.split("plate:", 1)[1].strip().upper()
+                return re.sub(r"[^A-Z0-9]", "", plate_text)
+
+    raise ValueError(f"Plate label not found in {annotation_path}")
+
+
+def create_split(split_name, split_rows, output_csv):
+    skipped_missing_images = 0
+    skipped_missing_annotations = 0
+
+    with open(output_csv, mode="w", newline="", encoding="utf-8") as file:
         writer = csv.writer(file)
         writer.writerow(["filename", "label"])
-        
-        for i in range(num_samples):
-            # Create blank grayscale canvas
-            img_np = np.zeros((28, img_width), dtype=np.uint8)
-            seq_len = random.randint(3, MAX_DIGITS)
-            label_str = ""
-            
-            for j in range(seq_len):
-                digit_idx = random.randint(0, len(base_mnist) - 1)
-                digit_img, digit_label = base_mnist[digit_idx]
-                
-                # Paste digit onto canvas
-                img_np[:, j*28 : (j+1)*28] = np.array(digit_img)
-                label_str += str(digit_label)
-                
-            # Save image
-            filename = f"{split_name}_{i:05d}.png"
-            img_pil = Image.fromarray(img_np)
-            img_pil.save(os.path.join(split_dir, filename))
-            
-            # Save label
-            writer.writerow([filename, label_str])
-            
-    print(f"Saved {num_samples} images to {split_dir} and labels to {csv_path}")
+
+        for relative_image_path in split_rows:
+            image_path = os.path.normpath(os.path.join(BASE_DIR, relative_image_path))
+            annotation_path = os.path.splitext(image_path)[0] + ".txt"
+            if not os.path.exists(image_path):
+                skipped_missing_images += 1
+                continue
+            if not os.path.exists(annotation_path):
+                skipped_missing_annotations += 1
+                continue
+
+            label_text = _read_plate_label(annotation_path)
+            writer.writerow([relative_image_path, label_text])
+
+    kept = len(split_rows) - skipped_missing_images - skipped_missing_annotations
+    print(
+        f"Saved {kept} labels to {output_csv} "
+        f"(skipped {skipped_missing_images} missing images, {skipped_missing_annotations} missing annotations)"
+    )
+
+
+def prepare_manifests():
+    split_groups = {"training": [], "validation": [], "testing": []}
+
+    with open(SPLIT_FILE, "r", encoding="utf-8") as split_file:
+        for line in split_file:
+            line = line.strip()
+            if not line:
+                continue
+
+            relative_image_path, split_name = line.split(";", 1)
+            split_name = split_name.strip()
+            if split_name not in split_groups:
+                continue
+            split_groups[split_name].append(relative_image_path)
+
+    create_split("training", split_groups["training"], TRAIN_LABELS_FILE)
+    create_split("validation", split_groups["validation"], VAL_LABELS_FILE)
+    create_split("testing", split_groups["testing"], TEST_LABELS_FILE)
 
 if __name__ == "__main__":
-    print("Downloading/Loading Base MNIST...")
-    # We use the standard MNIST train set to build our synthetic train/val
-    base_train = torchvision.datasets.MNIST(root='./data', train=True, download=True)
-    # We use the standard MNIST test set to build our synthetic test set
-    base_test = torchvision.datasets.MNIST(root='./data', train=False, download=True)
-    
-    print("Generating Datasets. Have your students inspect the 'captcha_data' folder!")
-    create_split("train", TRAIN_DIR, 2000, base_train)
-    create_split("val", VAL_DIR, 400, base_train)
-    create_split("test", TEST_DIR, 400, base_test)
+    print("Generating manifests from the RodoSol-ALPR split file...")
+    prepare_manifests()
